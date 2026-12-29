@@ -658,3 +658,100 @@ p {
     padding-left: 9px;
   }
 }
+.welcome {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  align-items: center;
+  grid-template-columns: minmax(0, 440px) minmax(360px, 430px);
+  gap: clamp(35px, 8vw, 130px);
+  padding: 50px;
+  background:
+    radial-gradient(ellipse at 22% 45%, #dfd9ff 0%, transparent 56%), #f6f5ff;
+}
+.intro .brand {
+  padding: 0;
+  font-size: 26px;
+}
+.art {
+  display: block;
+  width: 85%;
+  margin: 35px auto;
+  filter: drop-shadow(0 18px 15px #6b45c329);
+}
+.intro h1 {
+  font-size: clamp(29px, 3vw, 40px);
+  line-height: 1.17;
+}
+.intro p {
+  font-size: 16px;
+  color: #595775;
+  line-height: 1.5;
+}
+.welcome section {
+  margin: 0;
+  padding: 36px;
+  border-radius: 25px;
+  box-shadow: 0 16px 60px #3d246611;
+}
+.welcome h2 {
+  font-size: 27px;
+}
+.welcome header {
+  margin-bottom: 25px;
+}
+.welcome input {
+  padding: 14px;
+}
+.welcome form {
+  gap: 18px;
+}
+.welcome form > button:last-child {
+  color: #696582;
+  font-size: 13px;
+  padding: 0;
+}
+.or {
+  text-align: center;
+}
+.google {
+  color: #356ee6;
+  font-size: 20px;
+}
+.compose {
+  text-align: center;
+  text-decoration: none;
+}
+@media (max-width: 760px) {
+  .welcome {
+    grid-template-columns: minmax(0, 430px);
+    padding: 26px 16px;
+    gap: 24px;
+  }
+  .welcome section {
+    padding: 24px;
+  }
+  .intro {
+    text-align: center;
+  }
+  .intro .brand {
+    margin: auto;
+    font-size: 22px;
+  }
+  .art {
+    width: 145px;
+    margin: 18px auto;
+  }
+  .intro h1 {
+    font-size: 24px;
+  }
+  .intro p {
+    display: none;
+  }
+  [aria-label="Members"] .row {
+    flex-wrap: wrap;
+  }
+  [aria-label="Members"] .grow {
+    min-width: 65px;
+  }
+}

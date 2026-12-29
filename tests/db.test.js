@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 test("two users share only after invitation, members can post, owner controls group", async () => {
   const db = new PGlite();
   await db.exec(
-    `create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$ select current_setting('app.user_id')::uuid $$;`,
+    `create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql as $$ select current_setting('app.user_id')::uuid $$;`,
   );
   for (const file of readdirSync("supabase/migrations").sort())
     await db.exec(readFileSync("supabase/migrations/" + file, "utf8"));
@@ -30,10 +30,20 @@ test("two users share only after invitation, members can post, owner controls gr
   });
   await call("add", { gid, name: "Sam" });
   const [g] = await call("list");
-  const token = g.people.find((p) => p.guest).token;
+  const person = g.people.find((p) => p.guest).id;
+  await call("email_invite", { gid, person, email: "Sam@example.com" });
+  const token = (await call("list"))[0].people.find((p) => p.guest).token;
   await login(b);
   assert.deepEqual(await call("list"), []);
   await assert.rejects(call("add", { gid, name: "Eve" }));
+  await assert.rejects(call("join", { token }));
+  await db.exec(
+    `reset role;update auth.users set email='sam@example.com' where id='${b}';set role authenticated`,
+  );
+  await assert.rejects(call("join", { token }));
+  await db.exec(
+    `reset role;update auth.users set email_confirmed_at=now() where id='${b}';set role authenticated`,
+  );
   await call("join", { token });
   await assert.rejects(call("join", { token }));
   await assert.rejects(call("delete", { gid }));

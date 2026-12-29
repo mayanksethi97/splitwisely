@@ -2,7 +2,9 @@
 
 A React and Supabase shared expense ledger, built with Vite for Netlify.
 
-Open the dashboard for a browser-only demo. Signed-in users have a separate workspace. Create a group, open **Add people**, add each name, then copy the individual invite links to share privately. Each link lets its first signed-in recipient claim that person's balance for seven days from issuance. Membership continues after the link expires. Replace an unused link to revoke it.
+Sign in, create a group and open **Add people**. Add a name and select the envelope to bind an invitation to a verified email address. Open your email app or Gmail to send the draft. The copy button also works for sharing links manually. Links created without an address allow the first signed-in recipient to claim that spot. Invitations expire after seven days or on first use.
+
+Google sign-in appears when the Supabase Auth settings endpoint reports Google enabled. Configure a Google web OAuth client with the Supabase callback URL, enable the provider in Supabase and add the Netlify origin to the allowed redirect URLs. Keep client secrets in Supabase.
 
 Every member can view bills, add expenses and record payments. Authors and group owners can edit or delete entries. Owners can manage members, change group details and delete groups. People with history cannot be removed. Group data refreshes every 15 seconds while the app is visible.
 
@@ -15,7 +17,7 @@ Every member can view bills, add expenses and record payments. Authors and group
 
 ## Development
 
-Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Without Supabase settings only the local demo works.
+Use Node 24 and npm. Run `npm ci`, then `npm run dev`. Use a local .env.local with Supabase settings for development.
 
 For shared mode apply the SQL in `supabase/migrations` in order. The private schema holds groups, member identities and entries. The public invoker RPC calls a restricted private dispatcher that checks authenticated membership and validates amounts. Keep the private schema out of the exposed API schemas. Enable email/password authentication and allow the app origin as a Supabase Auth redirect for confirmation and recovery. Configure email delivery for production.
 

@@ -31,12 +31,12 @@ import {
   ChartPie,
   Eye,
   EyeOff,
-  LogIn,
+  Mail,
   RefreshCw,
 } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "./style.css";
-import { sample, split, cents, date, balances } from "./ledger";
+import { split, cents, date, balances } from "./ledger";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const db = url && createClient(url, import.meta.env.VITE_SUPABASE_KEY);
 const token = location.hash.match(/^#join=([a-f0-9-]+)$/)?.[1];
@@ -74,7 +74,7 @@ const money = (v, c) =>
     minimumFractionDigits: 2,
   }).format(Math.abs(v) / 100);
 const uid = () => crypto.randomUUID();
-const me = (g) => g.me || "p0";
+const me = (g) => g.me;
 const who = (g, id) =>
   id === me(g) ? "You" : g.people.find((p) => p.id === id)?.name || "Unknown";
 const owner = (g) => me(g) === g.owner;
@@ -98,37 +98,6 @@ function Field({ label, children, ...props }) {
     </label>
   );
 }
-function local(groups, op, d) {
-  const g = groups.find((x) => x.id === d.gid);
-  if (op === "create") {
-    groups.unshift({
-      id: uid(),
-      people: [{ id: "p0", name: d.myName }],
-      owner: "p0",
-      entries: [],
-      ...d,
-    });
-    return groups[0].id;
-  }
-  if (op === "delete") groups.splice(groups.indexOf(g), 1);
-  if (op === "rename") Object.assign(g, { name: d.name, icon: d.icon });
-  if (op === "add") g.people.push({ name: d.name, id: uid(), guest: true });
-  if (op === "remove") {
-    if (
-      g.entries.some(
-        (e) =>
-          e.author === d.person || e.payer === d.person || d.person in e.parts,
-      )
-    )
-      throw Error("This person has expense history.");
-    g.people = g.people.filter((p) => p.id !== d.person);
-  }
-  if (op === "save" || op === "erase") {
-    g.entries = g.entries.filter((e) => e.id !== d.entry.id);
-    if (op === "save") g.entries.unshift({ ...d.entry, author: "p0" });
-  }
-  return d.gid;
-}
 async function rpc(op, data = {}) {
   const result = await db.rpc("splitwisely_api", { op, data });
   if (result.error) throw result.error;
@@ -136,9 +105,7 @@ async function rpc(op, data = {}) {
 }
 function App() {
   const [session, setSession] = state(null),
-    [groups, set] = state(
-      () => JSON.parse(localStorage.demo || "null") || sample(),
-    ),
+    [groups, set] = state([]),
     [page, go] = state("Overview"),
     [dialog, open] = state(sessionStorage.invite ? "Sign in" : ""),
     [err, error] = state(""),
@@ -148,14 +115,29 @@ function App() {
     [q, search] = state(""),
     [hidden, hide] = state(false),
     [notice, tell] = state("");
-  const demo = !session,
-    name = demo
-      ? "Alex Morgan"
-      : String(
-          session.user.user_metadata?.display_name ||
-            session.user.email?.split("@")[0] ||
-            "Member",
-        );
+  const name = String(
+    session?.user.user_metadata?.display_name ||
+      session?.user.user_metadata?.full_name ||
+      session?.user.email?.split("@")[0] ||
+      "Member",
+  );
+  const [google, enableGoogle] = state(false);
+  useEffect(() => {
+    if (url)
+      fetch(url + "/auth/v1/settings", {
+        headers: { apikey: import.meta.env.VITE_SUPABASE_KEY },
+      })
+        .then((r) => r.json())
+        .then((s) => enableGoogle(s.external?.google === true))
+        .catch(() => {});
+    const failure = new URLSearchParams(location.hash.slice(1)).get(
+      "error_description",
+    );
+    if (failure) {
+      error(failure);
+      history.replaceState({}, "", location.pathname);
+    }
+  }, []);
   useEffect(() => {
     if (!db) return;
     const join = () => {
@@ -171,7 +153,7 @@ function App() {
     const { data } = db.auth.onAuthStateChange((event, s) => {
       if (event === "PASSWORD_RECOVERY") open("New password");
       if (event === "SIGNED_OUT") {
-        set(JSON.parse(localStorage.demo || "null") || sample());
+        set([]);
         mark("");
         navigate("Overview");
       }
@@ -247,21 +229,13 @@ function App() {
     }
   }
   async function act(op, data, after) {
-    let id;
-    if (demo) {
-      const copy = structuredClone(groups);
-      id = local(copy, op, data);
-      localStorage.demo = JSON.stringify(copy);
-      set(copy);
-    } else {
-      id = await rpc(op, data);
-      if (op === "join") {
-        delete sessionStorage.invite;
-        history.replaceState({}, "", location.pathname);
-      }
-      seq.current++;
-      set(await rpc("list"));
+    const id = await rpc(op, data);
+    if (op === "join") {
+      delete sessionStorage.invite;
+      history.replaceState({}, "", location.pathname);
     }
+    seq.current++;
+    set(await rpc("list"));
     if (after === "stay") return;
     if (after === "group") navigate(id);
     else if (after) navigate(after);
@@ -287,7 +261,13 @@ function App() {
     (r) => r.e.category,
   );
   const overview = page === "Overview" || group;
-  const m = typeof dialog === "string" ? dialog : dialog.type;
+  const m = !session
+    ? ["Sign up", "Forgot password"].includes(dialog)
+      ? dialog
+      : "Sign in"
+    : typeof dialog === "string"
+      ? dialog
+      : dialog.type;
   const target = dialog.gid ? groups.find((g) => g.id === dialog.gid) : group;
   const entry = dialog.e;
   const add = () =>
@@ -295,10 +275,6 @@ function App() {
       groups.length ? { type: "Add expense", gid: group?.id } : "Create group",
     );
   const settle = (f) => modal({ type: "Settle up", f: f || active[0] });
-  const invite = () =>
-    modal(
-      demo ? "Sign in" : { type: "Members", gid: group?.id || groups[0]?.id },
-    );
   const link = (text, p) => (
     <button className="link" onClick={() => navigate(p)}>
       {text}
@@ -310,7 +286,7 @@ function App() {
       <Avatar name={String(name)} />
       <span>
         {String(name)}
-        <small>{demo ? "Demo account" : "My account"}</small>
+        <small>My account</small>
       </span>
       <Settings size={19} />
     </button>
@@ -538,255 +514,257 @@ function App() {
   );
   return (
     <>
-      <div className="mobile">
-        <button aria-label="Menu" onClick={() => show(true)}>
-          <Menu />
-        </button>
-        {brand}
-        <button
-          className="link"
-          onClick={() => modal(demo ? "Sign in" : "Settings")}
-        >
-          {demo ? "Sign in" : <Settings />}
-        </button>
-      </div>
-      {menu && <div className="shade" onClick={() => show(false)} />}
-      <aside className={menu ? "show" : ""}>
-        {brand}
-        <nav>
-          {Object.entries({
-            Overview: LayoutDashboard,
-            Groups: Users,
-            Friends: ContactRound,
-            Expenses: ReceiptText,
-            Reports: ChartPie,
-          }).map(([p, I]) => (
-            <button
-              key={p}
-              className={p === page ? "on" : ""}
-              onClick={() => navigate(p)}
-            >
-              <I />
-              {p}
+      {session && (
+        <>
+          <div className="mobile">
+            <button aria-label="Menu" onClick={() => show(true)}>
+              <Menu />
             </button>
-          ))}
-        </nav>
-        <header>
-          <strong>My groups</strong>
-          <button
-            aria-label="Create group"
-            onClick={() => modal("Create group")}
-          >
-            <Plus />
-          </button>
-        </header>
-        <div className="sidegroups">
-          {groups.map((g) => (
-            <button
-              key={g.id}
-              className={page === g.id ? "on" : ""}
-              onClick={() => navigate(g.id)}
-            >
-              <span>{g.icon}</span>
-              {g.name}
+            {brand}
+            <button className="link" onClick={() => modal("Settings")}>
+              <Settings />
             </button>
-          ))}
-        </div>
-        <button className="new" onClick={() => modal("Create group")}>
-          <Plus />
-          Create group
-        </button>
-        <div className="bottom">
-          {demo && (
-            <button className="soft wide" onClick={invite}>
-              <LogIn /> Sign in / Sign up
-            </button>
-          )}
-          {account}
-        </div>
-      </aside>
-      <main>
-        <div className="wrap">
-          <header className="heading">
-            <h1>{group ? group.icon + " " + group.name : page}</h1>
-            <div className="actions">
-              {group && owner(group) && (
+          </div>
+          {menu && <div className="shade" onClick={() => show(false)} />}
+          <aside className={menu ? "show" : ""}>
+            {brand}
+            <nav>
+              {Object.entries({
+                Overview: LayoutDashboard,
+                Groups: Users,
+                Friends: ContactRound,
+                Expenses: ReceiptText,
+                Reports: ChartPie,
+              }).map(([p, I]) => (
                 <button
-                  className="outline"
-                  aria-label="Edit group"
-                  onClick={() => modal("Edit group")}
+                  key={p}
+                  className={p === page ? "on" : ""}
+                  onClick={() => navigate(p)}
                 >
-                  <Pencil />
+                  <I />
+                  {p}
                 </button>
-              )}
-              {page === "Groups" ? (
-                <button
-                  className="primary"
-                  onClick={() => modal("Create group")}
-                >
-                  <Plus />
-                  Create group
-                </button>
-              ) : (
-                <>
-                  <button className="outline" onClick={() => settle()}>
-                    <ArrowRightLeft />
-                    Settle up
-                  </button>
-                  <button className="primary" onClick={add}>
-                    <Plus />
-                    Add expense
-                  </button>
-                </>
-              )}
-            </div>
-          </header>
-          {err && !dialog && <p className="red">{err}</p>}
-          {demo && (
-            <div className="demo">
-              Demo workspace ·{" "}
-              <button className="link" onClick={invite}>
-                Sign in to share bills
-              </button>
-            </div>
-          )}
-          {!groups.length && (
-            <section>
-              <h2>Start your first group</h2>
-              <p>
-                Add your housemates, travel buddies or friends to split a bill.
-              </p>
-              <button className="primary" onClick={() => modal("Create group")}>
-                Create group
-              </button>
-            </section>
-          )}
-          {cs.length > 1 && (overview || page === "Reports") && (
-            <select
-              className="pick"
-              value={c}
-              onChange={(e) => currency(e.target.value)}
-            >
-              {cs.map((v) => (
-                <option key={v}>{v}</option>
               ))}
-            </select>
-          )}
-          {overview && (
-            <>
-              <div className="hero">
-                <img src="/wallet.png" alt="" />
-                <div>
-                  Total balance
-                  <button
-                    aria-label="Toggle amounts"
-                    onClick={() => hide(!hidden)}
-                  >
-                    {hidden ? <EyeOff /> : <Eye />}
-                  </button>
-                </div>
-                <h3>
-                  {net < 0 && !hidden ? "−" : ""}
-                  {price(net)}
-                </h3>
-                <div className="numbers">
-                  <span>
-                    <i className="green">
-                      <ArrowDownLeft />
-                    </i>
-                    <span>
-                      You are owed<b className="green">{price(owed)}</b>
-                    </span>
-                  </span>
-                  <span>
-                    <i className="red">
-                      <ArrowUpRight />
-                    </i>
-                    <span>
-                      You owe<b className="red">{price(owe)}</b>
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <div className="columns">
-                {expenseList}
-                {balancesList}
-              </div>
-            </>
-          )}
-          {page === "Groups" && (
-            <section>
+            </nav>
+            <header>
+              <strong>My groups</strong>
+              <button
+                aria-label="Create group"
+                onClick={() => modal("Create group")}
+              >
+                <Plus />
+              </button>
+            </header>
+            <div className="sidegroups">
               {groups.map((g) => (
                 <button
                   key={g.id}
-                  className="row"
+                  className={page === g.id ? "on" : ""}
                   onClick={() => navigate(g.id)}
                 >
-                  <span className="tile">{g.icon}</span>
-                  <span className="grow">
-                    {g.name}
-                    <small>
-                      {g.people.length} members · {g.currency}
-                    </small>
-                  </span>
-                  {g.entries.length} entries
-                  <ChevronRight />
+                  <span>{g.icon}</span>
+                  {g.name}
                 </button>
               ))}
-            </section>
-          )}
-          {page === "Friends" && balancesList}
-          {page === "Expenses" && expenseList}
-          {page === "Reports" && (
-            <section>
-              <header>
-                <h2>Group spending · {c}</h2>
-                <button className="link" onClick={exportCSV}>
-                  <Download />
-                  Export CSV
-                </button>
-              </header>
-              {[
-                ["Total", Object.values(totals).flat()],
-                ...Object.entries(totals),
-              ].map(([cat, items]) => (
-                <div className="row" key={cat}>
-                  <span className="grow">{cat}</span>
-                  <span>
-                    {price(items.reduce((s, r) => s + r.e.total, 0))}
-                    <small>
-                      Your share{" "}
-                      {price(
-                        items.reduce(
-                          (s, r) => s + (r.e.parts[me(r.g)] || 0),
-                          0,
-                        ),
-                      )}
-                    </small>
-                  </span>
+            </div>
+            <button className="new" onClick={() => modal("Create group")}>
+              <Plus />
+              Create group
+            </button>
+            <div className="bottom">{account}</div>
+          </aside>
+          <main>
+            <div className="wrap">
+              <header className="heading">
+                <h1>{group ? group.icon + " " + group.name : page}</h1>
+                <div className="actions">
+                  {group && owner(group) && (
+                    <button
+                      className="outline"
+                      aria-label="Edit group"
+                      onClick={() => modal("Edit group")}
+                    >
+                      <Pencil />
+                    </button>
+                  )}
+                  {page === "Groups" ? (
+                    <button
+                      className="primary"
+                      onClick={() => modal("Create group")}
+                    >
+                      <Plus />
+                      Create group
+                    </button>
+                  ) : (
+                    <>
+                      <button className="outline" onClick={() => settle()}>
+                        <ArrowRightLeft />
+                        Settle up
+                      </button>
+                      <button className="primary" onClick={add}>
+                        <Plus />
+                        Add expense
+                      </button>
+                    </>
+                  )}
                 </div>
-              ))}
-            </section>
-          )}
-        </div>
-      </main>
+              </header>
+              {err && !dialog && <p className="red">{err}</p>}
+              {!groups.length && (
+                <section>
+                  <h2>Start your first group</h2>
+                  <p>
+                    Add your housemates, travel buddies or friends to split a
+                    bill.
+                  </p>
+                  <button
+                    className="primary"
+                    onClick={() => modal("Create group")}
+                  >
+                    Create group
+                  </button>
+                </section>
+              )}
+              {cs.length > 1 && (overview || page === "Reports") && (
+                <select
+                  className="pick"
+                  value={c}
+                  onChange={(e) => currency(e.target.value)}
+                >
+                  {cs.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              )}
+              {overview && (
+                <>
+                  <div className="hero">
+                    <img src="/wallet.png" alt="" />
+                    <div>
+                      Total balance
+                      <button
+                        aria-label="Toggle amounts"
+                        onClick={() => hide(!hidden)}
+                      >
+                        {hidden ? <EyeOff /> : <Eye />}
+                      </button>
+                    </div>
+                    <h3>
+                      {net < 0 && !hidden ? "−" : ""}
+                      {price(net)}
+                    </h3>
+                    <div className="numbers">
+                      <span>
+                        <i className="green">
+                          <ArrowDownLeft />
+                        </i>
+                        <span>
+                          You are owed<b className="green">{price(owed)}</b>
+                        </span>
+                      </span>
+                      <span>
+                        <i className="red">
+                          <ArrowUpRight />
+                        </i>
+                        <span>
+                          You owe<b className="red">{price(owe)}</b>
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                  <div className="columns">
+                    {expenseList}
+                    {balancesList}
+                  </div>
+                </>
+              )}
+              {page === "Groups" && (
+                <section>
+                  {groups.map((g) => (
+                    <button
+                      key={g.id}
+                      className="row"
+                      onClick={() => navigate(g.id)}
+                    >
+                      <span className="tile">{g.icon}</span>
+                      <span className="grow">
+                        {g.name}
+                        <small>
+                          {g.people.length} members · {g.currency}
+                        </small>
+                      </span>
+                      {g.entries.length} entries
+                      <ChevronRight />
+                    </button>
+                  ))}
+                </section>
+              )}
+              {page === "Friends" && balancesList}
+              {page === "Expenses" && expenseList}
+              {page === "Reports" && (
+                <section>
+                  <header>
+                    <h2>Group spending · {c}</h2>
+                    <button className="link" onClick={exportCSV}>
+                      <Download />
+                      Export CSV
+                    </button>
+                  </header>
+                  {[
+                    ["Total", Object.values(totals).flat()],
+                    ...Object.entries(totals),
+                  ].map(([cat, items]) => (
+                    <div className="row" key={cat}>
+                      <span className="grow">{cat}</span>
+                      <span>
+                        {price(items.reduce((s, r) => s + r.e.total, 0))}
+                        <small>
+                          Your share{" "}
+                          {price(
+                            items.reduce(
+                              (s, r) => s + (r.e.parts[me(r.g)] || 0),
+                              0,
+                            ),
+                          )}
+                        </small>
+                      </span>
+                    </div>
+                  ))}
+                </section>
+              )}
+            </div>
+          </main>
+        </>
+      )}
       {m && (
         <div
-          className="shade center"
+          className={session ? "shade center" : "welcome"}
           onMouseDown={(ev) => {
-            if (ev.target === ev.currentTarget && !busy) modal("");
+            if (session && ev.target === ev.currentTarget && !busy) modal("");
           }}
         >
+          {!session && (
+            <div className="intro">
+              {brand}
+              <div>
+                <img className="art" src="/wallet.png" alt="" />
+                <h1>Split bills with friends</h1>
+                <p>Share expenses, track balances and settle up together.</p>
+              </div>
+            </div>
+          )}
           <section role="dialog" aria-label={m} key={m}>
             <header>
               <h2>{m}</h2>
-              <button
-                disabled={busy}
-                aria-label="Close"
-                onClick={() => modal("")}
-              >
-                <X />
-              </button>
+              {session && (
+                <button
+                  disabled={busy}
+                  aria-label="Close"
+                  onClick={() => modal("")}
+                >
+                  <X />
+                </button>
+              )}
             </header>
             <fieldset disabled={busy}>
               {[
@@ -802,9 +780,7 @@ function App() {
                       Object.fromEntries(new FormData(ev.target));
                     run(async () => {
                       if (!db)
-                        throw Error(
-                          "Supabase is not connected yet. Use the demo workspace on this device.",
-                        );
+                        throw Error("Supabase configuration is missing.");
                       const result =
                         m === "Sign up"
                           ? await db.auth.signUp({
@@ -841,6 +817,26 @@ function App() {
                     <p>
                       Sign in or create an account to accept your invitation.
                     </p>
+                  )}
+                  {["Sign in", "Sign up"].includes(m) && google && (
+                    <>
+                      <button
+                        className="outline"
+                        type="button"
+                        onClick={() =>
+                          run(async () => {
+                            const { error } = await db.auth.signInWithOAuth({
+                              provider: "google",
+                              options: { redirectTo: location.origin + "/" },
+                            });
+                            if (error) throw error;
+                          })
+                        }
+                      >
+                        <span className="google">G</span>Continue with Google
+                      </button>
+                      <small className="or">or use email</small>
+                    </>
                   )}
                   {m === "Sign up" && (
                     <Field
@@ -910,46 +906,20 @@ function App() {
               )}
               {m === "Settings" && (
                 <>
-                  <p>
-                    {demo
-                      ? "Demo changes are saved in this browser. Sign in for a separate shared workspace."
-                      : session.user.email}
-                  </p>
-                  {demo ? (
-                    <>
-                      <button className="primary" onClick={invite}>
-                        Sign in
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (
-                            confirm("Replace demo changes with sample data?")
-                          ) {
-                            delete localStorage.demo;
-                            location.reload();
-                          }
-                        }}
-                      >
-                        Reset demo
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button onClick={() => modal("New password")}>
-                        Change password
-                      </button>
-                      <button
-                        onClick={() =>
-                          run(async () => {
-                            await db.auth.signOut({ scope: "local" });
-                            location.replace("/");
-                          })
-                        }
-                      >
-                        Sign out
-                      </button>
-                    </>
-                  )}
+                  <p>{session.user.email}</p>
+                  <button onClick={() => modal("New password")}>
+                    Change password
+                  </button>
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        await db.auth.signOut({ scope: "local" });
+                        location.replace("/");
+                      })
+                    }
+                  >
+                    Sign out
+                  </button>
                 </>
               )}
               {["Edit group", "Create group"].includes(m) && (
@@ -1016,6 +986,15 @@ function App() {
                   )}
                 </form>
               )}
+              {m === "Invite by email" && target && (
+                <EmailInvite
+                  group={target}
+                  person={dialog.person}
+                  run={run}
+                  act={act}
+                  modal={modal}
+                />
+              )}
               {m === "Members" && target && (
                 <>
                   <select
@@ -1041,53 +1020,58 @@ function App() {
                               : "Member"}
                         </small>
                       </span>
-                      {owner(target) &&
-                        p.guest &&
-                        (demo ? (
-                          <button className="link" onClick={invite}>
-                            Sign in to invite
+                      {owner(target) && p.guest && (
+                        <>
+                          <button
+                            aria-label={"Invite " + p.name + " by email"}
+                            title="Invite by email"
+                            onClick={() =>
+                              modal({
+                                type: "Invite by email",
+                                gid: target.id,
+                                person: p.id,
+                              })
+                            }
+                          >
+                            <Mail />
                           </button>
-                        ) : (
-                          <>
-                            {p.token && (
-                              <button
-                                aria-label="Copy invitation link"
-                                onClick={() =>
-                                  run(async () => {
-                                    await navigator.clipboard.writeText(
-                                      location.origin + "/#join=" + p.token,
-                                    );
-                                    tell(
-                                      "Invite copied for " +
-                                        p.name +
-                                        ". Share it only with them.",
-                                    );
-                                  })
-                                }
-                              >
-                                <Copy />
-                                Invite
-                              </button>
-                            )}
+                          {p.token && (
                             <button
-                              aria-label="Replace invitation"
+                              aria-label="Copy invitation link"
                               onClick={() =>
-                                confirm(
-                                  "Replace the old link with a new one?",
-                                ) &&
-                                run(() =>
-                                  act(
-                                    "renew",
-                                    { gid: target.id, person: p.id },
-                                    "stay",
-                                  ),
-                                )
+                                run(async () => {
+                                  await navigator.clipboard.writeText(
+                                    location.origin + "/#join=" + p.token,
+                                  );
+                                  tell(
+                                    "Invite copied for " +
+                                      p.name +
+                                      ". Share it only with them.",
+                                  );
+                                })
                               }
                             >
-                              <RefreshCw />
+                              <Copy />
+                              Copy
                             </button>
-                          </>
-                        ))}
+                          )}
+                          <button
+                            aria-label="Replace invitation"
+                            onClick={() =>
+                              confirm("Replace the old link with a new one?") &&
+                              run(() =>
+                                act(
+                                  "renew",
+                                  { gid: target.id, person: p.id },
+                                  "stay",
+                                ),
+                              )
+                            }
+                          >
+                            <RefreshCw />
+                          </button>
+                        </>
+                      )}
                       {owner(target) && p.id !== me(target) && (
                         <button
                           aria-label="Remove member"
@@ -1136,9 +1120,9 @@ function App() {
                         Add person
                       </button>
                       <small>
-                        {demo
-                          ? "Demo people stay on this device. Sign in to share a real group."
-                          : "Add a name, then copy their private invitation. Whoever accepts it first gets this person’s balance and group access. Links expire in 7 days."}
+                        Add a name, then select the envelope to invite by email.
+                        Copying an unrestricted link lets anyone with the link
+                        claim that spot. Links expire after seven days.
                       </small>
                     </form>
                   ) : (
@@ -1216,6 +1200,89 @@ function App() {
           </section>
         </div>
       )}
+    </>
+  );
+}
+function EmailInvite({ group, person, run, act, modal }) {
+  const guest = group.people.find((p) => p.id === person);
+  if (!guest?.guest) return <p>This spot is no longer available.</p>;
+  const email = guest.invitedEmail;
+  const link = location.origin + "/#join=" + guest.token;
+  const subject =
+    "Join " + group.name.replace(/[\r\n]/g, " ") + " on Splitwisely";
+  const body =
+    "Hi " +
+    guest.name +
+    ",\n\nJoin our group “" +
+    group.name +
+    "” to share expenses. Sign in with this email address and accept your invitation.\n\n" +
+    link +
+    "\n\nThis private link expires seven days after it was created.";
+  return (
+    <>
+      <form
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          const email = ev.target.elements.email.value.trim().toLowerCase();
+          run(() =>
+            act("email_invite", { gid: group.id, person, email }, "stay"),
+          );
+        }}
+      >
+        <Field
+          type="email"
+          name="email"
+          label={"Email for " + guest.name}
+          maxLength={254}
+          defaultValue={email || ""}
+        />
+        <small>
+          Creating an invitation replaces the previous link. Only a verified
+          account with this email can accept.
+        </small>
+        <button className="primary">
+          {email ? "Replace invitation" : "Create invitation"}
+        </button>
+      </form>
+      {email && guest.token && (
+        <>
+          <p>
+            Send the invitation to <b>{email}</b>
+          </p>
+          <a
+            className="primary compose"
+            href={
+              "mailto:" +
+              encodeURIComponent(email) +
+              "?subject=" +
+              encodeURIComponent(subject) +
+              "&body=" +
+              encodeURIComponent(body)
+            }
+          >
+            Open email app
+          </a>
+          <a
+            className="link"
+            target="_blank"
+            rel="noreferrer"
+            href={
+              "https://mail.google.com/mail/?view=cm&fs=1&to=" +
+              encodeURIComponent(email) +
+              "&su=" +
+              encodeURIComponent(subject) +
+              "&body=" +
+              encodeURIComponent(body)
+            }
+          >
+            Compose in Gmail
+          </a>
+          <small>Review the draft and press Send in your email app.</small>
+        </>
+      )}
+      <button onClick={() => modal({ type: "Members", gid: group.id })}>
+        Back to members
+      </button>
     </>
   );
 }

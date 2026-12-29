@@ -1,47 +1,23 @@
 import { test, expect } from "@playwright/test";
 test.use({ channel: "chrome" });
-test("groups, people, exact splits, balances, settlement and deletion", async ({
-  page: p,
+test("signed out visitors see only login, with Google when enabled", async ({
+  page,
 }) => {
-  p.on("pageerror", (e) => console.log(e));
-  await p.goto(process.env.TEST_URL || "http://localhost:5284");
-  const btn = (name) =>
-    p
-      .getByRole("button", { name, exact: true })
-      .last()
-      .click({ timeout: 3000 });
-  const input = (name, value) =>
-    p.getByLabel(name, { exact: true }).last().fill(value, { timeout: 3000 });
-  await p.screenshot({ path: "/tmp/splitdesktop.png" });
-  await p.setViewportSize({ width: 390, height: 844 });
-  await p.screenshot({ path: "/tmp/splitphone.png" });
-  await btn("Menu");
-  await btn("Create group");
-  await input("Group name", "Holiday");
-  await btn("Create group");
-  await btn("Add people");
-  await input("Person’s name", "Sam");
-  await btn("Add person");
-  await btn("Close");
-  await btn("Add expense");
-  await input("Description", "Lunch");
-  await input("Amount (INR)", "500");
-  await p.getByLabel("Split method").selectOption("Dutch");
-  await input("Sam", "200");
-  await input("Alex Morgan", "300");
-  await btn("Save expense");
-  await expect(p.getByText("Lunch")).toBeVisible();
-  await btn("Settle up");
-  await btn("Record payment");
-  await expect(p.getByText("All settled up.")).toBeVisible();
-  await btn("Edit group");
-  await input("Group name", "Trip");
-  await btn("Save changes");
-  await expect(p.locator("h1")).toContainText("Trip");
-  p.on("dialog", (d) => d.accept());
-  await btn("Edit group");
-  await btn("Delete group");
-  await expect(p.locator("h1")).toHaveText("Groups");
+  await page.route("https://split-test.supabase.co/auth/v1/settings", (r) =>
+    r.fulfill({ json: { external: { google: true } } }),
+  );
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await expect(page.locator("main")).toHaveCount(0);
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await page.route("https://split-test.supabase.co/auth/v1/authorize**", (r) =>
+    r.fulfill({ body: "OAuth redirect" }),
+  );
+  const redirect = page.waitForRequest((r) => r.url().includes("/authorize?"));
+  await page.getByText("Continue with Google").click();
+  expect(new URL((await redirect).url()).searchParams.get("provider")).toBe(
+    "google",
+  );
 });
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync, readdirSync } from "node:fs";
@@ -50,14 +26,14 @@ test("two browser sessions using simulated Auth and real SQL", async ({
 }) => {
   const db = new PGlite();
   await db.exec(
-    `create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$ select current_setting('app.user_id')::uuid $$;`,
+    `create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql as $$ select current_setting('app.user_id')::uuid $$;`,
   );
   for (const file of readdirSync("supabase/migrations").sort())
     await db.exec(readFileSync("supabase/migrations/" + file, "utf8"));
   async function user(name, path) {
     const id = crypto.randomUUID();
     await db.exec(
-      `reset role;insert into auth.users values ('${id}');set role authenticated`,
+      `reset role;insert into auth.users values ('${id}','${name}@example.com',now());set role authenticated`,
     );
     const context = await browser.newContext({
       permissions: ["clipboard-read", "clipboard-write"],
@@ -102,7 +78,7 @@ test("two browser sessions using simulated Auth and real SQL", async ({
         .click({ timeout: 4000 });
     const fill = (label, v) =>
       page.getByLabel(label, { exact: true }).fill(v, { timeout: 4000 });
-    if (path === "/") await btn("Sign in / Sign up");
+
     await fill("Email", name + "@example.com");
     await fill("Password", "test-pass");
     await btn("Sign in");
@@ -116,6 +92,14 @@ test("two browser sessions using simulated Auth and real SQL", async ({
   await a.btn("Add people");
   await a.fill("Person’s name", "Sam");
   await a.btn("Add person");
+  await a.btn("Invite Sam by email");
+  await a.fill("Email for Sam", "sam@example.com");
+  await a.btn("Create invitation");
+  await expect(a.page.getByText("Open email app")).toHaveAttribute(
+    "href",
+    /mailto:sam%40example.com.*join/,
+  );
+  await a.btn("Back to members");
   await a.btn("Copy invitation link");
   await expect(a.page.getByText(/Invite copied/)).toBeVisible();
   const link = await a.page.evaluate(() => navigator.clipboard.readText());

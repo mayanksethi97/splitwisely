@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { split, balances, cents, sample } from "../ledger.js";
+import { split, balances, cents } from "../ledger.js";
 test("rounding and custom shares", () => {
   assert.deepEqual(split(100, "Equal", { a: 1, b: 1, c: 1 }), {
     a: 34,
@@ -14,9 +14,12 @@ test("rounding and custom shares", () => {
   assert.throws(() => cents("1.222"));
 });
 test("all debts cancel across members", () => {
-  for (const g of sample())
-    assert.equal(
-      g.people.flatMap((p) => balances(g, p.id)).reduce((a, p) => a + p.net, 0),
-      0,
-    );
+  const g = {
+    people: [{ id: "a" }, { id: "b" }],
+    entries: [{ payer: "a", total: 101, parts: { a: 51, b: 50 } }],
+  };
+  assert.equal(
+    g.people.flatMap((p) => balances(g, p.id)).reduce((a, p) => a + p.net, 0),
+    0,
+  );
 });

@@ -21,7 +21,7 @@ async function login(i, url) {
   const fill = (label, v) =>
     p.getByLabel(label, { exact: true }).last().fill(v);
   await p.goto(url);
-  if (!i) await btn("Sign in / Sign up");
+
   await fill("Email", users[i].email);
   await fill("Password", users[i].pass);
   await btn("Sign in");
@@ -36,9 +36,17 @@ try {
   await a.btn("Add people");
   await a.fill("Person’s name", "Sam");
   await a.btn("Add person");
+  await a.btn("Invite Sam by email");
+  await a.fill("Email for Sam", users[1].email);
+  await a.btn("Create invitation");
+  await expect(a.p.getByText("Open email app")).toBeVisible();
+  const draft = await a.p.getByText("Open email app").getAttribute("href");
+  expect(decodeURIComponent(draft)).toContain(users[1].email);
+  await a.btn("Back to members");
   await a.btn("Copy invitation link");
   await expect(a.p.getByText(/Invite copied/)).toBeVisible();
   const link = await a.p.evaluate(() => navigator.clipboard.readText());
+  expect(decodeURIComponent(draft).includes(link)).toBeTruthy();
   await a.btn("Close");
   const b = await login(1, link);
   await b.btn("Accept invitation");
