@@ -50,15 +50,20 @@ test("two users share only after invitation, members can post, owner controls gr
   await assert.rejects(prepare(), /Verified group owner/);
   assert.deepEqual(await call("list"), []);
   await assert.rejects(call("add", { gid, name: "Eve" }));
+  assert.deepEqual(await call("pending"), []);
   await assert.rejects(call("join", { token }));
   await db.exec(
     `reset role;update auth.users set email='sam@example.com' where id='${b}';set role authenticated`,
   );
+  assert.deepEqual(await call("pending"), []);
   await assert.rejects(call("join", { token }));
   await db.exec(
     `reset role;update auth.users set email_confirmed_at=now() where id='${b}';set role authenticated`,
   );
+  assert.equal((await call("pending"))[0].token, token);
   await call("join", { token });
+  assert.deepEqual(await call("pending"), []);
+  assert.deepEqual(await call("pending"), []);
   await assert.rejects(call("join", { token }));
   await assert.rejects(call("delete", { gid }));
   const entry = {

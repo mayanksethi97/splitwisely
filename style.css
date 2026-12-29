@@ -755,3 +755,13 @@ p {
     min-width: 65px;
   }
 }
+.invitation {
+  flex-wrap: wrap;
+}
+.invitation .grow {
+  min-width: 125px;
+}
+.invitation button {
+  font-size: 13px;
+  padding: 10px 14px;
+}

@@ -106,6 +106,7 @@ async function rpc(op, data = {}) {
 function App() {
   const [session, setSession] = state(null),
     [groups, set] = state([]),
+    [pending, setPending] = state([]),
     [page, go] = state("Overview"),
     [dialog, open] = state(sessionStorage.invite ? "Sign in" : ""),
     [err, error] = state(""),
@@ -154,6 +155,7 @@ function App() {
       if (event === "PASSWORD_RECOVERY") open("New password");
       if (event === "SIGNED_OUT") {
         set([]);
+        setPending([]);
         mark("");
         navigate("Overview");
       }
@@ -172,9 +174,13 @@ function App() {
     const refresh = async () => {
       const v = ++seq.current;
       try {
-        const rows = await rpc("list");
+        const [rows, invitations] = await Promise.all([
+          rpc("list"),
+          rpc("pending"),
+        ]);
         if (active && seq.current === v) {
           set(rows);
+          setPending(invitations);
           mark(session.user.id);
         }
       } catch (e) {
@@ -231,6 +237,7 @@ function App() {
   async function act(op, data, after) {
     const id = await rpc(op, data);
     if (op === "join") {
+      setPending((prev) => prev.filter((i) => i.token !== data.token));
       delete sessionStorage.invite;
       history.replaceState({}, "", location.pathname);
     }
@@ -503,7 +510,10 @@ function App() {
           className="wide soft"
           onClick={() =>
             groups.length
-              ? modal({ type: "Members", gid: group?.id || groups[0].id })
+              ? modal({
+                  type: "Members",
+                  gid: group?.id || groups.find(owner)?.id || groups[0].id,
+                })
               : modal("Create group")
           }
         >
@@ -581,6 +591,15 @@ function App() {
                   {group && owner(group) && (
                     <button
                       className="outline"
+                      onClick={() => modal({ type: "Members", gid: group.id })}
+                    >
+                      <UserPlus />
+                      Invite by email
+                    </button>
+                  )}
+                  {group && owner(group) && (
+                    <button
+                      className="outline"
                       aria-label="Edit group"
                       onClick={() => modal("Edit group")}
                     >
@@ -610,7 +629,33 @@ function App() {
                 </div>
               </header>
               {err && !dialog && <p className="red">{err}</p>}
-              {!groups.length && (
+              {pending.length > 0 && ["Overview", "Groups"].includes(page) && (
+                <section>
+                  <h2>Group invitations</h2>
+                  {pending.map((i) => (
+                    <div className="row invitation" key={i.token}>
+                      <span className="tile">{i.icon}</span>
+                      <span className="grow">
+                        {i.name}
+                        <small>
+                          {i.inviter} invited you as {i.guest} · Expires{" "}
+                          {new Date(i.expires).toLocaleDateString()}
+                        </small>
+                      </span>
+                      <button
+                        disabled={busy}
+                        className="primary"
+                        onClick={() =>
+                          run(() => act("join", { token: i.token }, "group"))
+                        }
+                      >
+                        Join group
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
+              {!groups.length && !pending.length && (
                 <section>
                   <h2>Start your first group</h2>
                   <p>
@@ -889,8 +934,19 @@ function App() {
               {m === "Join group" && (
                 <>
                   <p>
-                    Accept this invitation as {session?.user.email}? You’ll use
-                    the name and balance assigned by the group owner.
+                    Accept this invitation{" "}
+                    {pending.find((i) => i.token === sessionStorage.invite)
+                      ?.name && (
+                      <strong>
+                        to{" "}
+                        {
+                          pending.find((i) => i.token === sessionStorage.invite)
+                            .name
+                        }{" "}
+                      </strong>
+                    )}
+                    as {session?.user.email}? You’ll use the name and balance
+                    assigned by the group owner.
                   </p>
                   <button
                     className="primary"
@@ -1000,6 +1056,16 @@ function App() {
                   modal={modal}
                 />
               )}
+              {m === "Members" && notice && (
+                <p role="status" className="green">
+                  {notice}
+                </p>
+              )}
+              {m === "Members" && err && (
+                <p role="alert" className="red">
+                  {err}
+                </p>
+              )}
               {m === "Members" && target && (
                 <>
                   <select
@@ -1012,6 +1078,21 @@ function App() {
                       </option>
                     ))}
                   </select>
+                  {owner(target) ? (
+                    <AddPerson
+                      key={target.id}
+                      group={target}
+                      run={run}
+                      act={act}
+                      refresh={async () => {
+                        seq.current++;
+                        set(await rpc("list"));
+                      }}
+                      tell={tell}
+                    />
+                  ) : (
+                    <small>Only the owner can add people.</small>
+                  )}
                   {target.people.map((p) => (
                     <div className="row" key={p.id}>
                       <Avatar name={p.name} />
@@ -1021,7 +1102,10 @@ function App() {
                           {p.id === target.owner
                             ? "Owner"
                             : p.guest
-                              ? "Guest"
+                              ? p.invitedEmail
+                                ? (p.token ? "Invited · " : "Expired · ") +
+                                  p.invitedEmail
+                                : "Guest"
                               : "Member"}
                         </small>
                       </span>
@@ -1096,43 +1180,6 @@ function App() {
                       )}
                     </div>
                   ))}
-                  {owner(target) ? (
-                    <form
-                      onSubmit={(ev) => {
-                        ev.preventDefault();
-                        const form = ev.target;
-                        run(async () => {
-                          await act(
-                            "add",
-                            {
-                              gid: target.id,
-                              name: form.elements.person.value.trim(),
-                            },
-                            "stay",
-                          );
-                          form.reset();
-                        });
-                      }}
-                    >
-                      <Field
-                        label="Person’s name"
-                        name="person"
-                        maxLength={60}
-                        pattern=".*\S.*"
-                      />
-                      <button className="primary">
-                        <UserPlus />
-                        Add person
-                      </button>
-                      <small>
-                        Add a name, then select the envelope to invite by email.
-                        Copying an unrestricted link lets anyone with the link
-                        claim that spot. Links expire after seven days.
-                      </small>
-                    </form>
-                  ) : (
-                    <p>Only the owner can add people.</p>
-                  )}
                 </>
               )}
               {m === "Expense details" && target && (
@@ -1196,16 +1243,91 @@ function App() {
                   <p>No outstanding balances in this currency.</p>
                 ))}
             </fieldset>
-            {err && (
+            {m !== "Members" && err && (
               <p role="alert" className="red">
                 {err}
               </p>
             )}
-            {notice && <p className="green">{notice}</p>}
+            {m !== "Members" && notice && <p className="green">{notice}</p>}
           </section>
         </div>
       )}
     </>
+  );
+}
+async function sendInvite(payload, refresh, tell) {
+  const endpoint = "/.netlify/functions/invite";
+  const { data } = await db.auth.getSession();
+  if (!data.session) throw Error("Sign in again.");
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + data.session.access_token,
+    },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  await refresh();
+  if (!result.accepted)
+    throw Error(result.error || "Unable to send invitation.");
+  tell("Gmail accepted the invitation for " + payload.email + ".");
+}
+function AddPerson({ group, run, act, refresh, tell }) {
+  const [address, change] = state("");
+  return (
+    <form
+      key={group.id}
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const form = ev.target;
+        const name = form.elements.person.value.trim();
+        const email = address.trim().toLowerCase();
+        run(async () => {
+          if (email)
+            await sendInvite({ gid: group.id, email, name }, refresh, tell);
+          else await act("add", { gid: group.id, name }, "stay");
+          form.reset();
+          change("");
+        });
+      }}
+    >
+      <Field
+        label="Email address"
+        name="email"
+        type="email"
+        placeholder="friend@gmail.com"
+        required={false}
+        maxLength={254}
+        value={address}
+        onChange={(ev) => change(ev.target.value)}
+      />
+      <Field
+        label="Person’s name"
+        name="person"
+        placeholder={address ? "Optional" : "Guest name"}
+        required={!address}
+        maxLength={60}
+      />
+      <button className="primary">
+        {address ? (
+          <>
+            <Mail />
+            Send invitation
+          </>
+        ) : (
+          <>
+            <UserPlus />
+            Add person
+          </>
+        )}
+      </button>
+      <small>
+        {address
+          ? "They can sign in with this email and accept in Splitwisely within seven days."
+          : "Enter an email to invite someone, or just a name to add a guest."}
+      </small>
+    </form>
   );
 }
 function EmailInvite({ group, person, run, act, modal, tell, refresh }) {
@@ -1242,21 +1364,7 @@ function EmailInvite({ group, person, run, act, modal, tell, refresh }) {
           const manual = ev.nativeEvent.submitter?.value === "manual";
           run(async () => {
             if (!enabled || manual) return act("email_invite", payload, "stay");
-            const { data } = await db.auth.getSession();
-            if (!data.session) throw Error("Sign in again.");
-            const response = await fetch(endpoint, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: "Bearer " + data.session.access_token,
-              },
-              body: JSON.stringify(payload),
-            });
-            const result = await response.json();
-            await refresh();
-            if (!result.accepted)
-              throw Error(result.error || "Unable to send invitation.");
-            tell("Gmail accepted the invitation for " + email + ".");
+            await sendInvite(payload, refresh, tell);
           });
         }}
       >

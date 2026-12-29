@@ -19,19 +19,27 @@ export default async function invite(req) {
   const data = await req.json().catch(() => null);
   if (
     !data ||
-    !["email", "gid", "person"].every(
+    (data.person == null
+      ? typeof data.name !== "string" || data.name.length > 60
+      : typeof data.person !== "string" || data.person.length > 36) ||
+    !["email", "gid"].every(
       (k) => typeof data[k] === "string" && data[k].length <= 254,
     )
   )
     return reply(400, { error: "Check the invitation details." });
-  const { email, gid, person } = data;
+  const { email, gid, person, name } = data;
   try {
     const result = await fetch(endpoint, {
       method: "POST",
       headers: { authorization, apikey, "Content-Type": "application/json" },
-      body: JSON.stringify({ payload: { email, gid, person } }),
+      body: JSON.stringify({ payload: { email, gid, person, name } }),
       signal: AbortSignal.timeout(7000),
     });
+    if (result.status === 409)
+      return reply(409, {
+        error:
+          "This email is already in the group or has a pending invitation. Use the envelope beside the existing guest to resend.",
+      });
     if (result.status === 429)
       return reply(429, {
         error: "Too many invitations. Wait at least a minute before retrying.",

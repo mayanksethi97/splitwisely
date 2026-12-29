@@ -2,7 +2,7 @@
 
 A React and Supabase shared expense ledger, built with Vite for Netlify.
 
-Sign in, create a group and open **Add people**. Add a name and select the envelope to bind an invitation to a verified email address. Select **Send invitation** to queue an email with Gmail SMTP when configured. Manual links and email drafts remain available. The copy button also works for sharing links manually. Links created without an address allow the first signed-in recipient to claim that spot. Invitations expire after seven days or on first use.
+Sign in and open a group you own. Choose **Invite by email** and enter the address and an optional name. For an existing guest, use the envelope beside their name. Invitees can sign in with the matching verified address and select **Join group** on Overview or Groups without opening the email. Select **Send invitation** to queue an email with Gmail SMTP when configured. Manual links and email drafts remain available. The copy button also works for sharing links manually. Links created without an address allow the first signed-in recipient to claim that spot. Invitations expire after seven days or on first use.
 
 Google sign-in appears when the Supabase Auth settings endpoint reports Google enabled. Configure a Google web OAuth client with the Supabase callback URL, enable the provider in Supabase and add the Netlify origin to the allowed redirect URLs. Keep client secrets in Supabase.
 

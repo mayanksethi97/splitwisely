@@ -102,23 +102,14 @@ test("two browser sessions using simulated Auth and real SQL", async ({
   await a.btn("Create group");
   await a.fill("Group name", "Shared");
   await a.btn("Create group");
-  await a.btn("Add people");
-  await a.fill("Person’s name", "Sam");
-  await a.btn("Add person");
-  await a.btn("Invite Sam by email");
-  await a.fill("Email for Sam", "sam@example.com");
+  await a.btn("Invite by email");
+  await a.fill("Email address", "sam@example.com");
   await a.btn("Send invitation");
   await expect(a.page.getByText(/Gmail accepted/)).toBeVisible();
-  await expect(a.page.getByText("Open email app")).toHaveAttribute(
-    "href",
-    /mailto:sam%40example.com.*join/,
-  );
-  await a.btn("Back to members");
-  await a.btn("Copy invitation link");
-  await expect(a.page.getByText(/Invite copied/)).toBeVisible();
-  const link = await a.page.evaluate(() => navigator.clipboard.readText());
-  const b = await user("Sam", link);
-  await b.btn("Accept invitation");
+  const b = await user("Sam", "/");
+  await b.page.setViewportSize({ width: 360, height: 800 });
+  await expect(b.page.getByText("Group invitations")).toBeVisible();
+  await b.btn("Join group");
   await expect(b.page.locator("h1")).toContainText("Shared");
   await b.btn("Add expense");
   await b.fill("Description", "Groceries for two");
