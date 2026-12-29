@@ -7,3 +7,8 @@ for = "/*"
 X-Content-Type-Options = "nosniff"
 Referrer-Policy = "no-referrer"
 Content-Security-Policy = "default-src 'self'; connect-src 'self' https://*.supabase.co; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+
+# Public browser configuration. Access is enforced by the authenticated RPC.
+[build.environment]
+VITE_SUPABASE_URL = "https://abiamxflcnknmkpwvczw.supabase.co"
+VITE_SUPABASE_KEY = "sb_publishable_437wfEcfZTM_MCbscZt5ZQ_hG7vfDIV"

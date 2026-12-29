@@ -25,3 +25,9 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` in .env.local or the Netlify bui
 
 - `npm test` runs accounting and database checks in Node and PGlite.
 - `npm run e2e` uses installed Chrome with Playwright. It starts an isolated local test server and exercises both mobile and two-browser flows. Auth and HTTP transport are simulated with the real migration running in PGlite. Hosted email, redirects and permissions still need live verification.
+
+## Production
+
+[Splitwisely on Netlify](https://splitwisely-i44t.netlify.app) uses the public browser settings in netlify.toml. The deployment was made with the Netlify MCP upload command. Git pushes alone do not publish a new version.
+
+For a live test use two empty, disposable, confirmed accounts with display name `Split Test`. Run `node tests/live.mjs` with SW_USERS set to a JSON array of two objects containing email and pass. The script creates a real group, copies a private invite to the clipboard, tests sharing across two sessions and deletes the group on success. Remove the accounts afterward.
