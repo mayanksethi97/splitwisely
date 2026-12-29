@@ -119,5 +119,25 @@ test("two browser sessions using simulated Auth and real SQL", async ({
   await a.page.reload();
   await expect(a.page.getByText("Groceries for two")).toBeVisible();
   await expect(a.page.getByText("You borrowed")).toBeVisible();
+  await a.page
+    .getByRole("button", { name: /Shared/ })
+    .first()
+    .click();
+  await a.btn("Simplify debts Off");
+  await a.btn("Simplify for everyone");
+  await expect(
+    a.page.getByRole("button", { name: "Simplify debts On" }),
+  ).toBeVisible();
+  await b.page.reload();
+  await b.btn("Menu");
+  await b.page
+    .getByRole("button", { name: /Shared/ })
+    .first()
+    .click();
+  await b.btn("Simplify debts On");
+  await expect(
+    b.page.getByText(/Only the group owner can change/),
+  ).toBeVisible();
+  await expect(b.page.getByText("Turn off simplification")).toHaveCount(0);
   await db.close();
 });

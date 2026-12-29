@@ -30,6 +30,9 @@ test("two users share only after invitation, members can post, owner controls gr
   });
   await call("add", { gid, name: "Sam" });
   const [g] = await call("list");
+  assert.equal(g.simplify, false);
+  await call("simplify", { gid, enabled: true });
+  assert.equal((await call("list"))[0].simplify, true);
   const person = g.people.find((p) => p.guest).id;
   const prepare = async () =>
     (
@@ -65,6 +68,8 @@ test("two users share only after invitation, members can post, owner controls gr
   assert.deepEqual(await call("pending"), []);
   assert.deepEqual(await call("pending"), []);
   await assert.rejects(call("join", { token }));
+  assert.equal((await call("list"))[0].simplify, true);
+  await assert.rejects(call("simplify", { gid, enabled: false }), /owner/);
   await assert.rejects(call("delete", { gid }));
   const entry = {
     id: crypto.randomUUID(),

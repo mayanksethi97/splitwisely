@@ -2,6 +2,7 @@ import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
+  Shuffle,
   LayoutDashboard,
   Users,
   ContactRound,
@@ -36,7 +37,7 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "./style.css";
-import { split, cents, date, balances } from "./ledger";
+import { split, cents, date, balances, transfers } from "./ledger";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const db = url && createClient(url, import.meta.env.VITE_SUPABASE_KEY);
 const token = location.hash.match(/^#join=([a-f0-9-]+)$/)?.[1];
@@ -481,6 +482,16 @@ function App() {
           </button>
         ) : null}
       </header>
+      {group && (
+        <button
+          className="simplify"
+          onClick={() => modal({ type: "Simplify debts", gid: group.id })}
+        >
+          <Shuffle />
+          Simplify debts<span>{group.simplify ? "On" : "Off"}</span>
+          <ChevronRight />
+        </button>
+      )}
       {(page === "Friends" ? friends : active)
         .slice(0, page === "Overview" ? 5 : undefined)
         .map((f) => (
@@ -492,7 +503,10 @@ function App() {
             <Avatar name={f.name} />
             <span className="grow">
               {f.name}
-              <small>{f.g.name}</small>
+              <small>
+                {f.g.name}
+                {f.g.simplify ? " · Simplified" : ""}
+              </small>
             </span>
             <span
               className={
@@ -1231,6 +1245,15 @@ function App() {
               {["Add expense", "Edit expense"].includes(m) && (
                 <Expense {...{ groups, target, entry, modal, run, act }} />
               )}
+              {m === "Simplify debts" && target && (
+                <DebtPlan
+                  group={target}
+                  run={run}
+                  act={act}
+                  price={price}
+                  settle={settle}
+                />
+              )}
               {m === "Settle up" &&
                 (dialog.f ? (
                   <Payment
@@ -1443,6 +1466,86 @@ function EmailInvite({ group, person, run, act, modal, tell, refresh }) {
     </>
   );
 }
+function DebtPlan({ group: g, run, act, price, settle }) {
+  const original = transfers(g, false),
+    simple = transfers(g, true);
+  const render = (rows, title, current) => (
+    <div className="debtPlan">
+      <h3>
+        {title} · {rows.length} {rows.length === 1 ? "payment" : "payments"}
+      </h3>
+      {rows.length === 0 && <small>All settled up.</small>}
+      {rows.map(({ from, to, amount }) => {
+        const personal = from === me(g) || to === me(g);
+        const content = (
+          <>
+            <span className="grow">{who(g, from)}</span>
+            <ArrowRight aria-label="pays" />
+            <span className="grow">{who(g, to)}</span>
+            <b>{price(amount, g.currency)}</b>
+          </>
+        );
+        return current && personal ? (
+          <button
+            className="row"
+            key={from + to}
+            onClick={() =>
+              settle(
+                balances(g, me(g)).find((p) => p.id === from || p.id === to),
+              )
+            }
+          >
+            {content}
+            <ChevronRight />
+          </button>
+        ) : (
+          <div key={from + to} className="row">
+            {content}
+          </div>
+        );
+      })}
+    </div>
+  );
+  return (
+    <>
+      <div>
+        <h2>
+          {g.icon} {g.name}
+        </h2>
+        <p>
+          People who owe money pay those who are owed directly. This can change
+          who you pay. Everyone’s net balance and expense history stay the same.
+        </p>
+      </div>
+      {render(original, "Original", !g.simplify)}
+      {render(simple, "Simplified", g.simplify)}
+      {original.length > simple.length && (
+        <strong className="green">
+          {original.length - simple.length} fewer{" "}
+          {original.length - simple.length === 1 ? "payment" : "payments"}
+        </strong>
+      )}
+      <small>
+        {g.simplify ? "Simplified" : "Original"} payments are active for
+        everyone.{" "}
+        {owner(g)
+          ? "You can change this at any time."
+          : "Only the group owner can change this setting."}{" "}
+        No money moves automatically.
+      </small>
+      {owner(g) && (
+        <button
+          className="primary"
+          onClick={() =>
+            run(() => act("simplify", { gid: g.id, enabled: !g.simplify }))
+          }
+        >
+          {g.simplify ? "Turn off simplification" : "Simplify for everyone"}
+        </button>
+      )}
+    </>
+  );
+}
 function Payment({ friends, start, run, act }) {
   const [id, choose] = state(start.g.id + start.id);
   const f = friends.find((x) => x.g.id + x.id === id);
@@ -1483,7 +1586,7 @@ function Payment({ friends, start, run, act }) {
         </select>
       </Field>
       <Field
-        key={id}
+        key={id + ":" + f.net}
         label={
           (f.net > 0 ? f.name + " paid you" : "You paid " + f.name) +
           " (" +

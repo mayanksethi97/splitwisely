@@ -765,3 +765,53 @@ p {
   font-size: 13px;
   padding: 10px 14px;
 }
+.simplify {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 12px 14px;
+  background: #f4f1ff;
+  color: var(--purple);
+  border-radius: 12px;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+.simplify span {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 800;
+}
+.simplify svg {
+  width: 17px;
+}
+.debtPlan h3 {
+  font-size: 15px;
+  letter-spacing: -0.2px;
+  max-width: none;
+  margin: 0 0 6px;
+}
+.debtPlan {
+  padding: 15px;
+  border-radius: 14px;
+  background: #f7f8fc;
+}
+.debtPlan + .debtPlan {
+  background: #f1edff;
+}
+.debtPlan .row {
+  font-size: 13px;
+  gap: 7px;
+  padding: 10px 0;
+  flex-wrap: wrap;
+}
+.debtPlan .row svg {
+  width: 16px;
+  color: #777391;
+}
+.debtPlan b {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.debtPlan .grow {
+  min-width: 40px;
+}
