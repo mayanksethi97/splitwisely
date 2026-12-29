@@ -31,9 +31,23 @@ test("two users share only after invitation, members can post, owner controls gr
   await call("add", { gid, name: "Sam" });
   const [g] = await call("list");
   const person = g.people.find((p) => p.guest).id;
-  await call("email_invite", { gid, person, email: "Sam@example.com" });
+  const prepare = async () =>
+    (
+      await db.query("select public.splitwisely_prepare_mail($1) as result", [
+        JSON.stringify({ gid, person, email: "Sam@example.com" }),
+      ])
+    ).rows[0].result;
+  await assert.rejects(prepare(), /Verified group owner/);
+  await db.exec(
+    `reset role;update auth.users set email_confirmed_at=now() where id='${a}';set role authenticated`,
+  );
+  const prepared = await prepare();
+  assert.equal(prepared.email, "sam@example.com");
+  await assert.rejects(prepare(), /rate limit/);
   const token = (await call("list"))[0].people.find((p) => p.guest).token;
+  assert.equal(token, prepared.token);
   await login(b);
+  await assert.rejects(prepare(), /Verified group owner/);
   assert.deepEqual(await call("list"), []);
   await assert.rejects(call("add", { gid, name: "Eve" }));
   await assert.rejects(call("join", { token }));

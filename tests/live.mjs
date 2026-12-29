@@ -38,7 +38,11 @@ try {
   await a.btn("Add person");
   await a.btn("Invite Sam by email");
   await a.fill("Email for Sam", users[1].email);
-  await a.btn("Create invitation");
+  await a.p
+    .getByRole("button", {
+      name: /^(Create invitation|Create link without sending)$/,
+    })
+    .click();
   await expect(a.p.getByText("Open email app")).toBeVisible();
   const draft = await a.p.getByText("Open email app").getAttribute("href");
   expect(decodeURIComponent(draft)).toContain(users[1].email);

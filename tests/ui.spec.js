@@ -70,6 +70,19 @@ test("two browser sessions using simulated Auth and real SQL", async ({
         body: JSON.stringify(json),
       });
     });
+    await page.route("**/.netlify/functions/invite", async (route) => {
+      const req = route.request();
+      if (req.method() === "GET")
+        return route.fulfill({ json: { enabled: true } });
+      expect(req.headers().authorization).toBe("Bearer test");
+      await db.transaction(async (tx) => {
+        await tx.exec(`set local app.user_id='${id}'`);
+        await tx.query("select public.splitwisely_prepare_mail($1)", [
+          req.postData(),
+        ]);
+      });
+      return route.fulfill({ status: 202, json: { accepted: true } });
+    });
     await page.goto(path);
     const btn = (name) =>
       page
@@ -94,7 +107,8 @@ test("two browser sessions using simulated Auth and real SQL", async ({
   await a.btn("Add person");
   await a.btn("Invite Sam by email");
   await a.fill("Email for Sam", "sam@example.com");
-  await a.btn("Create invitation");
+  await a.btn("Send invitation");
+  await expect(a.page.getByText(/SendGrid accepted/)).toBeVisible();
   await expect(a.page.getByText("Open email app")).toHaveAttribute(
     "href",
     /mailto:sam%40example.com.*join/,

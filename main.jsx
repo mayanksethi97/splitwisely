@@ -988,6 +988,11 @@ function App() {
               )}
               {m === "Invite by email" && target && (
                 <EmailInvite
+                  tell={tell}
+                  refresh={async () => {
+                    seq.current++;
+                    set(await rpc("list"));
+                  }}
                   group={target}
                   person={dialog.person}
                   run={run}
@@ -1203,7 +1208,16 @@ function App() {
     </>
   );
 }
-function EmailInvite({ group, person, run, act, modal }) {
+function EmailInvite({ group, person, run, act, modal, tell, refresh }) {
+  const [enabled, ready] = state(null);
+  const endpoint = "/.netlify/functions/invite";
+  useEffect(() => {
+    fetch(endpoint)
+      .then((r) => r.json())
+      .then((r) => ready(r.enabled === true))
+      .catch(() => ready(false));
+  }, []);
+
   const guest = group.people.find((p) => p.id === person);
   if (!guest?.guest) return <p>This spot is no longer available.</p>;
   const email = guest.invitedEmail;
@@ -1224,9 +1238,26 @@ function EmailInvite({ group, person, run, act, modal }) {
         onSubmit={(ev) => {
           ev.preventDefault();
           const email = ev.target.elements.email.value.trim().toLowerCase();
-          run(() =>
-            act("email_invite", { gid: group.id, person, email }, "stay"),
-          );
+          const payload = { gid: group.id, person, email };
+          const manual = ev.nativeEvent.submitter?.value === "manual";
+          run(async () => {
+            if (!enabled || manual) return act("email_invite", payload, "stay");
+            const { data } = await db.auth.getSession();
+            if (!data.session) throw Error("Sign in again.");
+            const response = await fetch(endpoint, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer " + data.session.access_token,
+              },
+              body: JSON.stringify(payload),
+            });
+            const result = await response.json();
+            await refresh();
+            if (!result.accepted)
+              throw Error(result.error || "Unable to send invitation.");
+            tell("SendGrid accepted the invitation for " + email + ".");
+          });
         }}
       >
         <Field
@@ -1240,14 +1271,32 @@ function EmailInvite({ group, person, run, act, modal }) {
           Creating an invitation replaces the previous link. Only a verified
           account with this email can accept.
         </small>
-        <button className="primary">
-          {email ? "Replace invitation" : "Create invitation"}
+        <button className="primary" disabled={enabled === null}>
+          {enabled === null
+            ? "Checking email delivery…"
+            : enabled
+              ? "Send invitation"
+              : email
+                ? "Replace invitation"
+                : "Create invitation"}
         </button>
+        {enabled ? (
+          <button value="manual" type="submit">
+            Create link without sending
+          </button>
+        ) : (
+          enabled === false && (
+            <small>
+              Automatic delivery is unavailable. Create a link to send from your
+              email app.
+            </small>
+          )
+        )}
       </form>
       {email && guest.token && (
         <>
           <p>
-            Send the invitation to <b>{email}</b>
+            Manual sharing options for <b>{email}</b>
           </p>
           <a
             className="primary compose"
