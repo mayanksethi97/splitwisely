@@ -1,0 +1,60 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync, readdirSync } from "node:fs";
+import test from "node:test";
+import assert from "node:assert/strict";
+test("two users share only after invitation, members can post, owner controls group", async () => {
+  const db = new PGlite();
+  await db.exec(
+    `create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$ select current_setting('app.user_id')::uuid $$;`,
+  );
+  for (const file of readdirSync("supabase/migrations").sort())
+    await db.exec(readFileSync("supabase/migrations/" + file, "utf8"));
+  const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
+  await db.exec(
+    `insert into auth.users values ('${a}'),('${b}');set role authenticated;`,
+  );
+  const login = (id) => db.exec(`set app.user_id='${id}'`);
+  const call = async (op, d = {}) =>
+    (
+      await db.query("select public.splitwisely_api($1,$2) as response", [
+        op,
+        JSON.stringify(d),
+      ])
+    ).rows[0].response;
+  await login(a);
+  const gid = await call("create", {
+    name: "Test",
+    icon: "🍕",
+    myName: "Alex",
+    currency: "INR",
+  });
+  await call("add", { gid, name: "Sam" });
+  const [g] = await call("list");
+  const token = g.people.find((p) => p.guest).token;
+  await login(b);
+  assert.deepEqual(await call("list"), []);
+  await assert.rejects(call("add", { gid, name: "Eve" }));
+  await call("join", { token });
+  await assert.rejects(call("join", { token }));
+  await assert.rejects(call("delete", { gid }));
+  const entry = {
+    id: crypto.randomUUID(),
+    title: "Food",
+    mode: "Equal",
+    date: "2026-12-29",
+    payer: (await call("list"))[0].me,
+    total: 100,
+    parts: { [g.me]: 90 },
+  };
+  await assert.rejects(call("save", { gid, entry }));
+  entry.parts[g.me] = 100;
+  await call("save", { gid, entry });
+  await login(a);
+  const saved = (await call("list"))[0].entries[0];
+  assert.equal(saved.total, 100);
+  await call("save", { gid, entry: { ...saved, title: "Meal" } });
+  await assert.rejects(call("save", { gid, entry: saved }));
+  await call("delete", { gid });
+  assert.deepEqual(await call("list"), []);
+  await db.close();
+});
