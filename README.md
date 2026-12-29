@@ -12,7 +12,7 @@ Every member can view bills, add expenses and record payments. Authors and group
 
 - Choose one currency per group. The dashboard keeps currencies separate. No exchange rates are applied.
 - Enter a single payer and select participants. Dutch uses exact amounts. Percentages must total 100. Weighted shares are relative. Equal and proportional splits distribute spare minor units by largest remainder.
-- Balances are bilateral by default. In Balances, select Simplify debts to preview both plans. The owner can enable or disable it for the entire group. Simplification matches net debtors and creditors within connected sets, prioritizing exact amounts. It preserves individual net balances and never adds payments, but does not guarantee the absolute minimum count. Original entries remain unchanged. Settlements record payments made outside the app.
+- Balances are bilateral by default. The Final status table shows every remaining payment in the group. Select Compare plans to preview both options, or use the Simplify debts switch to change the active plan. The owner can enable or disable it for the entire group. Simplification matches net debtors and creditors within connected sets, prioritizing exact amounts. It preserves individual net balances and never adds payments, but does not guarantee the absolute minimum count. Original entries remain unchanged. Settlements record payments made outside the app.
 - Reports show all-time spending by category. CSV exports have one row per participant, with the total bill repeated and the individual share in its own column.
 
 ## Development

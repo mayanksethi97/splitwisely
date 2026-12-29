@@ -123,18 +123,28 @@ test("two browser sessions using simulated Auth and real SQL", async ({
     .getByRole("button", { name: /Shared/ })
     .first()
     .click();
-  await a.btn("Simplify debts Off");
-  await a.btn("Simplify for everyone");
+  const toggle = a.page.getByRole("switch", { name: "Simplify debts" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
   await expect(
-    a.page.getByRole("button", { name: "Simplify debts On" }),
-  ).toBeVisible();
+    a.page
+      .getByRole("region", { name: "Final status" })
+      .getByRole("row")
+      .last(),
+  ).toContainText("You");
   await b.page.reload();
   await b.btn("Menu");
   await b.page
     .getByRole("button", { name: /Shared/ })
     .first()
     .click();
-  await b.btn("Simplify debts On");
+  await expect(
+    b.page.getByRole("switch", { name: "Simplify debts" }),
+  ).toBeChecked();
+  await expect(
+    b.page.getByRole("switch", { name: "Simplify debts" }),
+  ).toBeDisabled();
   await expect(
     b.page.getByText(/Only the group owner can change/),
   ).toBeVisible();

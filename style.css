@@ -765,24 +765,6 @@ p {
   font-size: 13px;
   padding: 10px 14px;
 }
-.simplify {
-  width: 100%;
-  justify-content: flex-start;
-  padding: 12px 14px;
-  background: #f4f1ff;
-  color: var(--purple);
-  border-radius: 12px;
-  gap: 9px;
-  margin-bottom: 6px;
-}
-.simplify span {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 800;
-}
-.simplify svg {
-  width: 17px;
-}
 .debtPlan h3 {
   font-size: 15px;
   letter-spacing: -0.2px;
@@ -814,4 +796,146 @@ p {
 }
 .debtPlan .grow {
   min-width: 40px;
+}
+
+.finalStatus header,
+.finalStatus footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.finalStatus footer {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.finalStatus footer small {
+  margin: 0;
+}
+.debtSwitch {
+  font-size: 13px;
+  gap: 9px;
+}
+.debtSwitch:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.debtSwitch span {
+  display: flex;
+  align-items: center;
+  border-radius: 18px;
+  background: #9496a9;
+  width: 40px;
+  height: 24px;
+  padding: 3px;
+}
+.debtSwitch span:before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px #20213630;
+  transition: transform 0.16s;
+}
+.debtSwitch[aria-checked="true"] span {
+  background: var(--purple);
+}
+.debtSwitch[aria-checked="true"] span:before {
+  transform: translateX(16px);
+}
+.finalStatus table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  text-align: left;
+}
+.finalStatus th {
+  font-size: 12px;
+  font-weight: 700;
+  color: #646880;
+  background: #f6f6fc;
+  padding: 9px 10px;
+}
+.finalStatus td {
+  overflow-wrap: anywhere;
+  padding: 13px 10px;
+  font-weight: 720;
+}
+.finalStatus th:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.finalStatus th:nth-child(2) {
+  width: 48px;
+}
+.finalStatus th:last-child,
+.finalStatus td:last-child {
+  text-align: right;
+  width: 28%;
+  border-radius: 0 8px 8px 0;
+}
+.finalStatus td:nth-child(2) {
+  color: #85839a;
+  text-align: center;
+}
+.finalStatus tr + tr {
+  border-top: 1px solid var(--line);
+}
+.party,
+.groupClear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.party .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+.payAmount {
+  margin-left: auto;
+  gap: 2px;
+  color: var(--purple);
+  font-weight: 800;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.payAmount svg {
+  width: 15px;
+}
+.groupClear {
+  color: #008766;
+  font-weight: 720;
+  padding: 12px 0 22px;
+}
+@media (max-width: 650px) {
+  .finalStatus th,
+  .finalStatus td {
+    padding: 10px 3px;
+    font-size: 12px;
+  }
+  .finalStatus th:nth-child(2) {
+    width: 24px;
+  }
+  .finalStatus th:last-child,
+  .finalStatus td:last-child {
+    width: 34%;
+  }
+  .party .avatar {
+    display: none;
+  }
+  .debtSwitch {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .finalStatus header {
+    gap: 5px;
+  }
+  .finalStatus td:nth-child(2) svg {
+    width: 15px;
+  }
+  .payAmount svg {
+    width: 12px;
+  }
 }

@@ -2,7 +2,7 @@ import React, { useState as state, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
-  Shuffle,
+  CircleCheck,
   LayoutDashboard,
   Users,
   ContactRound,
@@ -470,7 +470,13 @@ function App() {
   const balancesList = (
     <section>
       <header>
-        <h2>{page === "Friends" ? "All friends" : "Balances"}</h2>
+        <h2>
+          {page === "Friends"
+            ? "All friends"
+            : group
+              ? "Your balances"
+              : "Balances"}
+        </h2>
         {page === "Overview" ? (
           link("View all", "Friends")
         ) : group ? (
@@ -482,16 +488,6 @@ function App() {
           </button>
         ) : null}
       </header>
-      {group && (
-        <button
-          className="simplify"
-          onClick={() => modal({ type: "Simplify debts", gid: group.id })}
-        >
-          <Shuffle />
-          Simplify debts<span>{group.simplify ? "On" : "Off"}</span>
-          <ChevronRight />
-        </button>
-      )}
       {(page === "Friends" ? friends : active)
         .slice(0, page === "Overview" ? 5 : undefined)
         .map((f) => (
@@ -518,7 +514,9 @@ function App() {
             </span>
           </button>
         ))}
-      {!active.length && page !== "Friends" && <p>All settled up.</p>}
+      {!active.length && page !== "Friends" && (
+        <p>{group ? "You’re settled up." : "All settled up."}</p>
+      )}
       {(!group || owner(group)) && (
         <button
           className="wide soft"
@@ -731,6 +729,12 @@ function App() {
                       </span>
                     </div>
                   </div>
+                  {group && (
+                    <FinalStatus
+                      g={group}
+                      {...{ busy, run, act, modal, price, settle, friends }}
+                    />
+                  )}
                   <div className="columns">
                     {expenseList}
                     {balancesList}
@@ -1464,6 +1468,114 @@ function EmailInvite({ group, person, run, act, modal, tell, refresh }) {
         Back to members
       </button>
     </>
+  );
+}
+function FinalStatus({ g, busy, run, act, modal, price, settle, friends }) {
+  const rows = transfers(g);
+  const total = rows.reduce((sum, t) => sum + t.amount, 0);
+  const person = (id) => (
+    <span className="party">
+      <Avatar name={who(g, id)} />
+      <span>{who(g, id)}</span>
+    </span>
+  );
+  return (
+    <section className="finalStatus" aria-label="Final status">
+      <header>
+        <div>
+          <h2>Final status</h2>
+          {rows.length > 0 && (
+            <small aria-live="polite">
+              {rows.length} {rows.length === 1 ? "payment" : "payments"} left ·{" "}
+              {price(total, g.currency)} total
+            </small>
+          )}
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Simplify debts"
+          className="debtSwitch"
+          disabled={busy || !owner(g)}
+          aria-checked={!!g.simplify}
+          onClick={() =>
+            run(() =>
+              act("simplify", { gid: g.id, enabled: !g.simplify }, "stay"),
+            )
+          }
+        >
+          Simplify debts
+          <span />
+        </button>
+      </header>
+      {rows.length ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Payer</th>
+              <th aria-label="Pays"></th>
+              <th>Recipient</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ from, to, amount }) => {
+              const other = from === me(g) ? to : to === me(g) ? from : null;
+              const payment = other && friends.find((f) => f.id === other);
+              return (
+                <tr key={from + to}>
+                  <td>{person(from)}</td>
+                  <td>
+                    <ArrowRight aria-label="pays" />
+                  </td>
+                  <td>{person(to)}</td>
+                  <td>
+                    {payment ? (
+                      <button
+                        className="payAmount"
+                        aria-label={
+                          "Settle up with " +
+                          payment.name +
+                          " for " +
+                          price(amount, g.currency)
+                        }
+                        onClick={() => settle(payment)}
+                      >
+                        {price(amount, g.currency)}
+                        <ChevronRight />
+                      </button>
+                    ) : (
+                      price(amount, g.currency)
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <div className="groupClear">
+          <CircleCheck />
+          {g.entries.length
+            ? "Everyone is settled up."
+            : "No outstanding payments."}
+        </div>
+      )}
+      <footer>
+        <small>
+          {owner(g)
+            ? "Changes apply to everyone in this group."
+            : "Only the group owner can change this setting."}
+        </small>
+        <button
+          className="link"
+          onClick={() => modal({ type: "Simplify debts", gid: g.id })}
+        >
+          Compare plans
+          <ArrowRight />
+        </button>
+      </footer>
+    </section>
   );
 }
 function DebtPlan({ group: g, run, act, price, settle }) {

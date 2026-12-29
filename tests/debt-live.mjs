@@ -34,47 +34,51 @@ try {
     await btn("Add expense");
     await fill("Description", "Paid by " + payer);
     await fill("Amount (INR)", "500");
-    await p
-      .locator("select[name=payer]")
-      .selectOption({ label: payer });
+    await p.locator("select[name=payer]").selectOption({ label: payer });
     for (const name of ["You", "Bo", "Cy"])
       if (name !== borrower)
         await p.getByRole("checkbox", { name, exact: true }).uncheck();
     await btn("Save expense");
     await expect(p.getByText("Paid by " + payer)).toBeVisible();
   }
-  await btn("Simplify debts Off");
+  const status = p.getByRole("region", { name: "Final status" });
+  const toggle = status.getByRole("switch");
+  await expect(status.locator("tbody tr")).toHaveCount(2);
+  await expect(
+    status.locator("tbody tr").filter({ hasText: "Cy" }),
+  ).toContainText("Bo");
+  await expect(toggle).not.toBeChecked();
+  await btn("Compare plans");
   await expect(p.getByText("Original · 2 payments")).toBeVisible();
-  await expect(
-    p.getByText("Simplified · 1 payment", { exact: true }),
-  ).toBeVisible();
-  await p.screenshot({ path: "/tmp/swdebt.png" });
-  await btn("Simplify for everyone");
-  await expect(
-    p.getByRole("button", { name: "Simplify debts On" }),
-  ).toBeVisible();
+  await btn("Close");
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(status.locator("tbody tr")).toHaveCount(1);
+  await expect(status.getByText("Cy")).toBeVisible();
+  await status.screenshot({ path: "/tmp/final-status.png" });
   await p.reload();
   await btn("Menu");
   await p
     .getByRole("button", { name: /Debt test/ })
     .first()
     .click();
-  await btn("Simplify debts On");
-  await btn("Turn off simplification");
-  await btn("Simplify debts Off");
-  await btn("Simplify for everyone");
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(status.locator("tbody tr")).toHaveCount(2);
+  await toggle.click();
+  await expect(status.locator("tbody tr")).toHaveCount(1);
   console.log("Preview, persistence and reversal passed");
   for (const [expected, amount] of [
     ["500", "125"],
     ["375", "375"],
   ]) {
-    await btn("Settle up");
+    await status.getByRole("button", { name: /Settle up with Cy/ }).click();
     await expect(p.getByLabel("You paid Cy (INR)")).toHaveValue(expected);
     await fill("You paid Cy (INR)", amount);
     await btn("Record payment");
     await expect(p.getByRole("dialog")).toHaveCount(0);
   }
-  await expect(p.getByText("All settled up.")).toBeVisible();
+  await expect(status.getByText("Everyone is settled up.")).toBeVisible();
   await btn("Edit group");
   await btn("Delete group");
   await expect(p.locator("h1")).toHaveText("Groups");
