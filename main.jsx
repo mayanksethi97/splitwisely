@@ -1256,7 +1256,7 @@ function EmailInvite({ group, person, run, act, modal, tell, refresh }) {
             await refresh();
             if (!result.accepted)
               throw Error(result.error || "Unable to send invitation.");
-            tell("SendGrid accepted the invitation for " + email + ".");
+            tell("Gmail accepted the invitation for " + email + ".");
           });
         }}
       >

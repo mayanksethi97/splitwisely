@@ -108,7 +108,7 @@ test("two browser sessions using simulated Auth and real SQL", async ({
   await a.btn("Invite Sam by email");
   await a.fill("Email for Sam", "sam@example.com");
   await a.btn("Send invitation");
-  await expect(a.page.getByText(/SendGrid accepted/)).toBeVisible();
+  await expect(a.page.getByText(/Gmail accepted/)).toBeVisible();
   await expect(a.page.getByText("Open email app")).toHaveAttribute(
     "href",
     /mailto:sam%40example.com.*join/,

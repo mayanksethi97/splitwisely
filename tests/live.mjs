@@ -38,11 +38,24 @@ try {
   await a.btn("Add person");
   await a.btn("Invite Sam by email");
   await a.fill("Email for Sam", users[1].email);
-  await a.p
-    .getByRole("button", {
-      name: /^(Create invitation|Create link without sending)$/,
-    })
-    .click();
+  if (process.env.SW_SEND === "yes") {
+    const response = a.p.waitForResponse(
+      (r) =>
+        r.url().endsWith("/functions/invite") &&
+        r.request().method() === "POST",
+      { timeout: 35000 },
+    );
+    await a.btn("Send invitation");
+    const result = await (await response).json();
+    if (!result.accepted) throw Error(result.error);
+    console.log("Gmail SMTP accepted");
+    await expect(a.p.getByText(/Gmail accepted/)).toBeVisible();
+  } else
+    await a.p
+      .getByRole("button", {
+        name: /^(Create invitation|Create link without sending)$/,
+      })
+      .click();
   await expect(a.p.getByText("Open email app")).toBeVisible();
   const draft = await a.p.getByText("Open email app").getAttribute("href");
   expect(decodeURIComponent(draft)).toContain(users[1].email);

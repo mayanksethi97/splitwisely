@@ -2,7 +2,7 @@
 
 A React and Supabase shared expense ledger, built with Vite for Netlify.
 
-Sign in, create a group and open **Add people**. Add a name and select the envelope to bind an invitation to a verified email address. Select **Send invitation** to queue an email with SendGrid when configured. Manual links and email drafts remain available. The copy button also works for sharing links manually. Links created without an address allow the first signed-in recipient to claim that spot. Invitations expire after seven days or on first use.
+Sign in, create a group and open **Add people**. Add a name and select the envelope to bind an invitation to a verified email address. Select **Send invitation** to queue an email with Gmail SMTP when configured. Manual links and email drafts remain available. The copy button also works for sharing links manually. Links created without an address allow the first signed-in recipient to claim that spot. Invitations expire after seven days or on first use.
 
 Google sign-in appears when the Supabase Auth settings endpoint reports Google enabled. Configure a Google web OAuth client with the Supabase callback URL, enable the provider in Supabase and add the Netlify origin to the allowed redirect URLs. Keep client secrets in Supabase.
 
@@ -34,8 +34,10 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` in .env.local or the Netlify bui
 
 For a live test use two empty, disposable, confirmed accounts with display name `Split Test`. Run `node tests/live.mjs` with SW_USERS set to a JSON array of two objects containing email and pass. The script creates a real group, copies a private invite to the clipboard, tests sharing across two sessions and deletes the group on success. Remove the accounts afterward.
 
-## SendGrid invitations
+## Gmail SMTP invitations
 
-Verify a sender in SendGrid and create a restricted key with Mail Send permission. In the Netlify production environment set SENDGRID_FROM_EMAIL to that verified address and SENDGRID_API_KEY to the secret key. Include Functions scope and redeploy. Never use a VITE_ prefix for secrets. This integration handles group invitations only. Supabase handles account confirmation and recovery separately.
+Enable 2-Step Verification for the dedicated Gmail account. Generate an app password and set GMAIL_USER and GMAIL_APP_PASSWORD in Netlify with Functions scope. Mark the password as secret and redeploy. Group invitations use Nodemailer over TLS on port 465. Supabase handles account confirmation and recovery separately.
 
-GET /.netlify/functions/invite reports whether both variables are present. POST uses the signed-in user's Supabase token. Only verified owners can prepare a message. Limits are 20 per hour per owner, four per hour per destination and one per minute per guest. Replacement invalidates the old link even if delivery fails. SendGrid acceptance means queued, not delivered. Check SendGrid activity for delivery failures.
+The live test uses manual sharing by default. Set SW_SEND=yes only for an authorized test recipient. This sends one email to the second test account.
+
+GET /.netlify/functions/invite reports whether both variables are present. POST uses the signed-in user's Supabase token. Only verified owners can prepare a message. Limits are 20 per hour per owner, four per hour per destination and one per minute per guest. Replacement invalidates the old link even if delivery fails. Gmail SMTP acceptance means queued, not delivered. Check the sending mailbox for bounces.
